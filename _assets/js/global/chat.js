@@ -15,12 +15,56 @@ let availableProviders = {};
 let conversationHistory = [];
 let isLoading = false;
 
+let markdownConverter = null;
+
+function getMarkdownConverter() {
+    if (markdownConverter) return markdownConverter;
+
+    if (typeof showdown === "undefined") return null;
+
+    markdownConverter = new showdown.Converter({
+        tables: true,
+        tasklists: true,
+        strikethrough: true,
+        ghCodeBlocks: true,
+        ghCompatibleHeaderId: true,
+        simpleLineBreaks: true,
+        smoothLivePreview: true,
+        openLinksInNewWindow: true,
+        emoji: true,
+    });
+
+    return markdownConverter;
+}
+
+function renderMarkdown(text) {
+    const converter = getMarkdownConverter();
+
+    if (!converter) return null;
+
+    const rawHtml = converter.makeHtml(text);
+
+    if (typeof DOMPurify !== "undefined") {
+        return DOMPurify.sanitize(rawHtml, {
+            ADD_ATTR: ["target"],
+        });
+    }
+
+    return rawHtml;
+}
+
 chatToggle.addEventListener("click", () => {
     chatWindow.classList.toggle("active");
 });
 
 chatClose.addEventListener("click", () => {
     chatWindow.classList.remove("active");
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && chatWindow.classList.contains("active")) {
+        chatWindow.classList.remove("active");
+    }
 });
 
 chatExpand.addEventListener("click", () => {
@@ -75,7 +119,17 @@ function addMessage(text, type) {
     const message = document.createElement("div");
 
     message.className = `chat-message ${type}`;
-    message.textContent = text;
+
+    if (type === "bot") {
+        const html = renderMarkdown(text);
+        if (html) {
+            message.innerHTML = html;
+        } else {
+            message.textContent = text;
+        }
+    } else {
+        message.textContent = text;
+    }
 
     chatBody.appendChild(message);
     chatBody.scrollTop = chatBody.scrollHeight;
